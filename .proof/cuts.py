@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Every prefix of an installer, byte by byte, piped into bash as 'curl -L ... | bash' does. Runs only inside the sandbox.
+Each run gets its own empty home, which is also its working directory, so no run can see what another left behind.
 usage: cuts.py <script> <linux|mac> <fresh|upgrade> <cpu> <out.json>
 fresh:   empty home. upgrade: an older Porter (CLI, runtime, exec mixin) is already in ~/.porter.
 On the PC the defaults hold (sandbox paths). On a GitHub runner the workflow sets WORK, MOCK_DIR, SYSPATH and SHELL_BIN."""
@@ -35,7 +36,7 @@ def one(n):
     env={"HOME":h,"PATH":MOCK+":"+SYSPATH,"TERM":"dumb","TMPDIR":h+"/tmp","MOCK_LOG":h+"/calls.log","MOCK_OS":osname,"MOCK_CPU":cpu}
     try:
         try:
-            r=subprocess.run([SHELL],input=src[:n],capture_output=True,timeout=20,env=env); rc=r.returncode; out=(r.stdout+r.stderr)[-400:].decode("utf-8","replace")
+            r=subprocess.run([SHELL],input=src[:n],capture_output=True,timeout=20,env=env,cwd=h); rc=r.returncode; out=(r.stdout+r.stderr)[-400:].decode("utf-8","replace")
         except subprocess.TimeoutExpired: rc=-999; out="TIMEOUT"
         d,left=look(p); calls=open(h+"/calls.log").read().splitlines() if os.path.exists(h+"/calls.log") else []
         return {"n":n,"exit":rc,"state":state(d,left),"files":d,"left":left,"calls":calls,"out":out.replace(os.path.realpath(h),"H").replace(h,"H")}
