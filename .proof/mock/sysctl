@@ -1,0 +1,5 @@
+#!/bin/bash
+# Stand-in for macOS sysctl: only "sysctl -in sysctl.proc_translated" (is this shell translated by Rosetta?).
+[ "$*" = "-in sysctl.proc_translated" ] || exit 99
+[ "${MOCK_TRANSLATED:-unavailable}" = unavailable ] && exit 1
+echo "$MOCK_TRANSLATED"

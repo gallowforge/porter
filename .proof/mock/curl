@@ -1,0 +1,15 @@
+#!/bin/bash
+# Stand-in for curl. Understands what the Porter installers use: -fsSLo DEST URL.
+out=; url=
+while [ "$#" -gt 0 ]; do case "$1" in -fsSLo|-o) shift; out=$1;; http*|file:*) url=$1;; esac; shift; done
+if [ -z "$url" ]; then echo "curl: (2) no URL specified" >&2; exit 2; fi
+echo "curl $url" >> "$MOCK_LOG"
+case "$url" in
+  file://*) cp "${url#file://}" "$out"; exit $?;;
+  */porter-darwin-amd64|*/porter-darwin-arm64) kind=cli;;
+  */porter-linux-amd64) kind=runtime; [ "$MOCK_OS" = linux ] && kind=cli;;
+  *) echo "curl: (22) The requested URL returned error: 404" >&2; exit 22;;
+esac
+if [ "$MOCK_NODL" = "$kind" ]; then echo partial > "$out"; echo "curl: (22) The requested URL returned error: 404" >&2; exit 22; fi
+# The fake binary records which asset it came from, so a test can tell new files from old ones.
+sed "s|@ASSET@|${url##*/}|" "$(dirname "$0")/porter-bin" > "$out"

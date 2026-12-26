@@ -1,0 +1,99 @@
+# Temporary proof workflow. Lives only on this branch of the fork; it is not part of the pull request.
+name: proof-install-scripts
+on:
+  push:
+    branches:
+    - proof-install-scripts-brace-group
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    steps:
+    - uses: actions/checkout@v7
+    - name: Machine and shell
+      shell: /bin/bash {0}
+      run: |
+        uname -m; sw_vers; /bin/bash --version | head -1; command -v bash; bash --version | head -1
+    - name: Syntax (the project's own CI step)
+      shell: /bin/bash {0}
+      run: |
+        /bin/bash -n scripts/install/install-mac.sh
+        /bin/bash -n scripts/test/test-mac-install-offline.sh
+        /bin/bash -n scripts/test/test-mac-install.sh
+    - name: Offline test of this branch (the project's own CI step; expect 19 passed)
+      shell: /bin/bash {0}
+      run: scripts/test/test-mac-install-offline.sh
+    - name: Offline test as on main, new installer (expect 18 passed)
+      shell: /bin/bash {0}
+      run: |
+        mkdir -p "$RUNNER_TEMP/a/scripts/install" "$RUNNER_TEMP/a/scripts/test"
+        cp scripts/install/install-mac.sh "$RUNNER_TEMP/a/scripts/install/"
+        cp .proof/in/test-mac-install-offline.orig.sh "$RUNNER_TEMP/a/scripts/test/test-mac-install-offline.sh"
+        "$RUNNER_TEMP/a/scripts/test/test-mac-install-offline.sh"
+    - name: New test case against the installer from main (expect 18 passed, 1 failed)
+      shell: /bin/bash {0}
+      run: |
+        mkdir -p "$RUNNER_TEMP/b/scripts/install" "$RUNNER_TEMP/b/scripts/test"
+        cp .proof/in/mac.sh "$RUNNER_TEMP/b/scripts/install/install-mac.sh"
+        cp scripts/test/test-mac-install-offline.sh "$RUNNER_TEMP/b/scripts/test/"
+        status=0
+        "$RUNNER_TEMP/b/scripts/test/test-mac-install-offline.sh" > "$RUNNER_TEMP/b.log" 2>&1 || status=$?
+        cat "$RUNNER_TEMP/b.log"
+        echo "exit $status"
+        [[ "$status" != 0 ]] && grep -Fxq '18 passed, 1 failed' "$RUNNER_TEMP/b.log" && grep -Fxq 'FAIL incomplete_script' "$RUNNER_TEMP/b.log"
+    - name: Every prefix of install-mac.sh piped into /bin/bash, main and this branch (real uname, sysctl, mktemp, mv; stand-ins for curl and porter)
+      shell: /bin/bash {0}
+      run: |
+        mkdir -p "$RUNNER_TEMP/w" out
+        export INBOX=1 WORK="$RUNNER_TEMP/w" MOCK_DIR="$PWD/.proof/mock-mac" SYSPATH=/usr/bin:/bin:/usr/sbin:/sbin SHELL_BIN=/bin/bash
+        for v in mac mac-fix; do for m in fresh upgrade; do
+          python3 .proof/cuts.py .proof/in/$v.sh mac $m "real-$(uname -m)" out/cuts-$v-$m-${{ matrix.runner }}.json
+        done; done 2>&1 | tee out/cuts-summary-${{ matrix.runner }}.txt
+    - uses: actions/upload-artifact@v7
+      with:
+        name: cuts-${{ matrix.runner }}
+        path: out/
+    - name: Complete script piped into bash, real download (as the docs show it)
+      shell: /bin/bash {0}
+      run: |
+        export PORTER_HOME="$RUNNER_TEMP/porter-piped"
+        cat scripts/install/install-mac.sh | bash
+        echo "exit $?"
+        "$PORTER_HOME/porter" version
+        ls -l "$PORTER_HOME/porter" "$PORTER_HOME/runtimes/porter-runtime" "$PORTER_HOME/mixins/exec/exec"
+    - name: Test Install Script (the project's own CI step, real downloads)
+      shell: /bin/bash {0}
+      run: scripts/test/test-mac-install.sh
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v7
+    - name: Machine and shell
+      run: uname -a; bash --version | head -1
+    - name: Every prefix of install-linux.sh piped into bash, main and this branch (stand-ins for curl and porter)
+      run: |
+        mkdir -p "$RUNNER_TEMP/w" out
+        export INBOX=1 WORK="$RUNNER_TEMP/w" MOCK_DIR="$PWD/.proof/mock" SYSPATH=/usr/bin:/bin SHELL_BIN=bash
+        for v in linux linux-fix; do for m in fresh upgrade; do
+          python3 .proof/cuts.py .proof/in/$v.sh linux $m x86_64 out/cuts-$v-$m-ubuntu.json
+        done; done 2>&1 | tee out/cuts-summary-ubuntu.txt
+    - uses: actions/upload-artifact@v7
+      with:
+        name: cuts-ubuntu
+        path: out/
+    - name: Complete script piped into bash, real download (as the docs show it)
+      run: |
+        export PORTER_HOME="$RUNNER_TEMP/porter-piped"
+        cat scripts/install/install-linux.sh | bash
+        echo "exit $?"
+        "$PORTER_HOME/porter" version
+        ls -l "$PORTER_HOME/porter" "$PORTER_HOME/runtimes/porter-runtime" "$PORTER_HOME/mixins/exec/exec"
+    - name: Test Install Script (the project's own CI step, real downloads)
+      run: scripts/test/test-linux-install.sh
+      shell: bash

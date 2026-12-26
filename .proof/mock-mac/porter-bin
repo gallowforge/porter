@@ -1,0 +1,16 @@
+#!/bin/bash
+# Stand-in for the downloaded porter binary. asset=@ASSET@
+home=${PORTER_HOME:-$HOME/.porter}
+# MOCK_READ_STDIN: behave like a program that reads its standard input (stdin.sh uses this).
+[ -n "$MOCK_READ_STDIN" ] && cat > /dev/null
+echo "porter[$(basename "$0" | sed 's/\.porter\.[A-Za-z0-9]*/.porter.TEMP/')] $*" >> "$MOCK_LOG"
+if [ "$#" = 1 ] && [ "$1" = version ]; then
+  [ -n "$MOCK_FAIL_VERSION" ] && { echo "porter: cannot execute" >&2; exit 42; }
+  echo "porter v9.9.9 (mock)"
+elif [ "$#" = 5 ] && [ "$1 $2 $3 $4" = "mixin install exec --version" ]; then
+  [ -n "$MOCK_FAIL_MIXIN" ] && { echo "Error: could not install the exec mixin" >&2; exit 43; }
+  mkdir -p "$home/mixins/exec" && printf '#!/bin/bash\necho "exec %s new"\n' "$5" > "$home/mixins/exec/exec" && chmod +x "$home/mixins/exec/exec"
+  echo "installed exec mixin $5"
+else
+  echo "Error: unknown command \"$*\" for \"porter\"" >&2; exit 1
+fi
